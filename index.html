@@ -110,22 +110,25 @@ canvas#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:non
 <script>
 (function(){
 "use strict";
-var API="https://c--93994e4d-5fa3-47dd-ab8f-2254bef4e86e-prod.lovable.cloud/rest/v1/ticks";
+var API="https://c--93994e4d-5fa3-47dd-ab8f-2254bef4e86e-prod.lovable.cloud/rest/v1/ticks_w2";
 var KEY="sb_publishable_vLLNTYMaiFULfinAryhxKw_oFgrNLh2";
 var VIDEO="https://youtu.be/2MoGxae-zyo";
-var START=Date.UTC(2026,10,15), DAYS=14, TZ=7*3600000;
+var START=Date.UTC(2026,10,30), DAYS=7, GOAL=5, TZ=7*3600000;
 var PEOPLE={jon:{name:"Jon",pet:"Tofu the seal"},ming:{name:"Ming",pet:"Miso the otter"}};
 var TIERS=[null,"Krua Bangna","a Japanese dinner","Omakase"];
 var ticks=[], loaded=false, failed=false, busy=false, me=null, view="home";
 try{var s=localStorage.getItem("sot:me"); if(s==="jon"||s==="ming") me=s;}catch(e){}
 
-/* 21 Nov 2026 (internet outage) is skipped: 22 Nov is Day 7, so Day 14 is 29 Nov. */
-function today(){var raw=Math.floor((Date.now()+TZ-START)/86400000)+1;return raw>=8?raw-1:raw;}
+/* Round 2 (Jon, 30 Nov 2026): one week, 30 Nov to 6 Dec, 5 workouts each, any days. Round 1 stays in the ticks table. */
+function today(){return Math.floor((Date.now()+TZ-START)/86400000)+1;}
 function has(p,d){return ticks.some(function(t){return t.person===p&&t.day===d;});}
 function tickOf(p,d){return ticks.filter(function(t){return t.person===p&&t.day===d;})[0];}
 function doneCount(p){return ticks.filter(function(t){return t.person===p;}).length;}
-function misses(p){var n=0,last=Math.min(today()-1,DAYS);for(var d=1;d<=last;d++) if(!has(p,d)) n++;return n;}
-function streak(p){var d=Math.min(today(),DAYS); if(!has(p,d)) d--; var n=0; while(d>=1&&has(p,d)){n++;d--;} return n;}
+/* days still open to tick: today (if not ticked yet) and every later day of the week */
+function left(p){var t=today(),n=0;for(var d=Math.max(t,1);d<=DAYS;d++) if(!(d===t&&has(p,d))) n++;return n;}
+function need(p){return Math.max(0,GOAL-doneCount(p));}
+/* shortfall that can no longer be made up: the workouts still needed beyond the days left */
+function misses(p){return Math.max(0,need(p)-left(p));}
 function owes(p){return TIERS[Math.min(misses(p),3)];}
 function other(p){return p==="jon"?"ming":"jon";}
 function clock(iso){try{return new Date(iso).toLocaleTimeString("en-GB",{timeZone:"Asia/Bangkok",hour:"2-digit",minute:"2-digit"});}catch(e){return "";}}
@@ -186,27 +189,27 @@ function mascot(p,mood,size,king){
   var db = up ? bell(50,22,0) : bell(84,86,-20);
   return '<svg class="mascot '+mood+'" width="'+size+'" height="'+size+'" viewBox="0 -8 100 112" role="img" aria-label="'+PEOPLE[p].pet+', '+mood+'">'+body+(up&&!king?db:"")+(king?crown():"")+(!up?db:"")+'</svg>';
 }
-function moodOf(p){var d=today(); if(d>=1&&d<=DAYS&&has(p,d)) return "happy"; if(d>1&&d<=DAYS+1&&!has(p,Math.min(d-1,DAYS))) return "sad"; return "idle";}
-function isKing(p){return today()>DAYS&&misses(p)===0;}
+function moodOf(p){var d=today(); if(d>=1&&d<=DAYS&&has(p,d)) return "happy"; if(misses(p)>0) return "sad"; return "idle";}
+function isKing(p){return doneCount(p)>=GOAL;}
 var FLAME='<svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 1 c1 4 5 5 5 9 a5 5 0 0 1 -10 0 c0 -2 1 -3 2 -4 c0 2 1 2 2 2 c-1 -3 0 -5 1 -7 z" fill="#FFB347" stroke="#1F1B3A" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 var PLAY='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="#1F1B3A"/></svg>';
 
 /* ---------- views ---------- */
 function vWho(){
-  return '<header style="text-align:center;padding-top:10px"><h1 style="font-size:44px">Sweat or Treat</h1><p class="muted" style="margin:6px 0 0">14 days. Two players. Dinner on the line.</p></header>'+
+  return '<header style="text-align:center;padding-top:10px"><h1 style="font-size:44px">Sweat or Treat</h1><p class="muted" style="margin:6px 0 0">One week. Five workouts each, any days. Dinner on the line.</p></header>'+
    '<h2 style="text-align:center;font-size:26px">Who are you?</h2><div class="who">'+
    ["jon","ming"].map(function(p){return '<button class="bg-'+p+'" data-who="'+p+'">'+mascot(p,"idle",110,false)+'<span class="n">'+PEOPLE[p].name+'</span><span class="muted" style="font-size:13px">with '+PEOPLE[p].pet+'</span></button>';}).join("")+'</div>';
 }
 function playerCard(p){
-  var st=streak(p);
+  var nd=need(p), lf=left(p), status = nd===0 ? "Five done. Safe!" : misses(p)>0 ? "Short "+misses(p)+", can't catch up" : nd+" to go, "+lf+" day"+(lf===1?"":"s")+" left";
   return '<div class="card player bg-'+p+'">'+mascot(p,moodOf(p),84,isKing(p))+
     '<span class="n">'+PEOPLE[p].name+(p===me?' <span class="tag" style="background:#fff">you</span>':'')+'</span>'+
-    '<span style="font-size:13px">'+doneCount(p)+' done · '+misses(p)+' missed</span>'+
-    '<span class="flame">'+FLAME+st+' day streak</span></div>';
+    '<span style="font-size:13px">'+Math.min(doneCount(p),DAYS)+' of '+GOAL+' done</span>'+
+    '<span class="flame">'+FLAME+status+'</span></div>';
 }
 function dotFor(p,d,t){
   if(has(p,d)) return '<span class="m ok '+p+'" title="'+PEOPLE[p].name+' done"></span>';
-  if(d<t) return '<span class="m" title="'+PEOPLE[p].name+' missed">×</span>';
+  if(d<t) return '<span class="m" title="'+PEOPLE[p].name+' rest day">–</span>';
   if(d===t) return '<span class="m todo '+p+'" title="'+PEOPLE[p].name+' still to do"></span>';
   return '<span class="m future"></span>';
 }
@@ -219,17 +222,17 @@ function owesLine(){
   var a=owes("jon"),b=owes("ming"),o=[];
   if(a) o.push("Jon owes Ming "+a+".");
   if(b) o.push("Ming owes Jon "+b+".");
-  return o.length?o.join(" "):"Nobody owes anything yet. Keep it that way.";
+  return o.length?o.join(" "):"Nobody owes anything yet. Five each and you're both safe.";
 }
 function todayCard(){
   var t=today(), o=other(me), on=PEOPLE[o].name, mn=PEOPLE[me].name;
-  if(t<1) return '<div class="card"><h2 style="font-size:22px">Starts soon</h2><p class="muted" style="margin:6px 0 0">Day 1 is 15 November.</p></div>';
+  if(t<1) return '<div class="card"><h2 style="font-size:22px">Starts soon</h2><p class="muted" style="margin:6px 0 0">Day 1 is Monday 30 November.</p></div>';
   if(t>DAYS) return '<div class="card"><h2 style="font-size:24px">Challenge complete</h2><p style="margin:6px 0 0">'+owesLine()+'</p></div>';
   var ot=tickOf(o,t), mine=has(me,t), line;
-  if(mine&&ot) line="You both did it. Nobody pays for today.";
+  if(mine&&ot) line="You both did it today.";
   else if(mine) line=on+" hasn't ticked yet. Go poke "+on+".";
   else if(ot) line=on+" ticked at "+clock(ot.ticked_at)+". Your turn, "+mn+".";
-  else line="Neither of you has ticked yet. First one done gets bragging rights.";
+  else line="Neither of you has ticked yet. Rest days are allowed, but you need "+GOAL+" this week.";
   var act = mine
     ? '<div class="done row"><div style="flex:1;min-width:0"><h3>Day '+t+' done. Nice one!</h3><span style="font-size:13px">You can undo until midnight.</span></div><button class="small" id="undo">Undo</button></div>'
     : '<button class="big" id="tick"'+(loaded?"":" disabled")+'>I did it!</button>';
@@ -238,14 +241,14 @@ function todayCard(){
 }
 function vHome(){
   var t=today(), dn=Math.max(0,Math.min(t,DAYS));
-  var pj=Math.round(doneCount("jon")/DAYS*100), pm=Math.round(doneCount("ming")/DAYS*100);
+  var pj=Math.min(100,Math.round(doneCount("jon")/GOAL*100)), pm=Math.min(100,Math.round(doneCount("ming")/GOAL*100));
   return '<header class="row between"><div><div class="eyebrow">'+(t<1?"Not started":t>DAYS?"Finished":"Day "+dn+" of "+DAYS)+'</div><h1 style="font-size:34px">Sweat or Treat</h1></div>'+
     '<button class="pill" data-view="stakes">The stakes</button></header>'+
     (failed?'<div class="card err row between"><span>Can\'t reach the scoreboard. Check your connection.</span><button class="small" id="retry">Retry</button></div>':'')+
     '<div class="players">'+playerCard("jon")+playerCard("ming")+'</div>'+todayCard()+
-    '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row between"><h2 style="font-size:22px">The 14 days</h2>'+
+    '<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row between"><h2 style="font-size:22px">This week</h2>'+
     '<div class="legend"><span><i class="dot jon"></i> Jon</span><span><i class="dot ming"></i> Ming</span></div></div>'+
-    '<div class="grid">'+grid()+'</div><div class="muted" style="font-size:12px">Filled = done · ring = still to do today · × = missed</div>'+
+    '<div class="grid">'+grid()+'</div><div class="muted" style="font-size:12px">Filled = done · ring = today, still open · – = rest day</div>'+
     '<div class="bar" role="img" aria-label="Jon '+pj+' percent"><i style="width:'+pj+'%;background:var(--jon)"></i></div>'+
     '<div class="bar" role="img" aria-label="Ming '+pm+' percent"><i style="width:'+pm+'%;background:var(--ming)"></i></div></div>'+
     '<div class="card banner">'+owesLine()+'</div>'+
@@ -255,17 +258,17 @@ function vStakes(){
   var names=["Krua Bangna","Japanese dinner","Omakase"], cols=["var(--butter)","#FFC68A","#FF9FA8"], h="";
   for(var i=1;i<=3;i++){
     var here=["jon","ming"].filter(function(p){return Math.min(misses(p),3)===i;}).map(function(p){return '<span class="tag bg-'+p+'">'+PEOPLE[p].name+' is here</span>';}).join("");
-    h+='<div class="card tier"><div class="num" style="background:'+cols[i-1]+'">'+i+'</div><div style="flex:1;min-width:0"><div class="eyebrow">Miss '+i+(i===3?" or more":"")+" day"+(i>1?"s":"")+'</div><h3>'+names[i-1]+'</h3></div><div class="here">'+here+'</div></div>';
+    h+='<div class="card tier"><div class="num" style="background:'+cols[i-1]+'">'+i+'</div><div style="flex:1;min-width:0"><div class="eyebrow">Short '+i+(i===3?" or more":"")+" workout"+(i>1?"s":"")+'</div><h3>'+names[i-1]+'</h3></div><div class="here">'+here+'</div></div>';
   }
   return '<header class="row between"><h1 style="font-size:34px">The stakes</h1><button class="pill white" data-view="home">Back</button></header>'+
-    '<p class="muted" style="margin:0">Miss a day and you treat the other one. Only your highest tier counts.</p>'+h+
+    '<p class="muted" style="margin:0">Fall short of five this week and you treat the other one. Only your highest tier counts.</p>'+h+
     '<div class="card" style="background:var(--mint);display:flex;flex-direction:column;gap:4px"><h3 style="font-size:20px">Scoreboard</h3>'+
-    ["jon","ming"].map(function(p){var o=owes(p);return '<div class="score"><span><i class="dot '+p+'"></i> '+PEOPLE[p].name+'</span><span>'+misses(p)+' missed · '+(o?"owes "+o:"safe")+'</span></div>';}).join("")+'</div>'+
+    ["jon","ming"].map(function(p){var o=owes(p);return '<div class="score"><span><i class="dot '+p+'"></i> '+PEOPLE[p].name+'</span><span>'+doneCount(p)+' of '+GOAL+' · '+(o?"owes "+o:need(p)===0?"safe":"still in it")+'</span></div>';}).join("")+'</div>'+
     '<div class="card" style="display:flex;flex-direction:column;gap:6px"><h3 style="font-size:20px">House rules</h3>'+
-    '<span class="muted">A day closes at midnight, Bangkok time. No tick by then is a miss.</span>'+
-    '<span class="muted">You can only tick today, and only for yourself. Undo works until midnight.</span>'+
-    '<span class="muted">You each owe for your own misses, so you can both end up paying.</span>'+
-    '<span class="muted">Finish all 14 with zero misses and your mascot gets a crown.</span></div>';
+    '<span class="muted">The week runs Monday 30 November to Sunday 6 December. Do five workouts, on any days you like.</span>'+
+    '<span class="muted">You can only tick today, and only for yourself. A day closes at midnight, Bangkok time. Undo works until then.</span>'+
+    '<span class="muted">You each owe for your own shortfall, so you can both end up paying.</span>'+
+    '<span class="muted">Hit five and your mascot gets a crown.</span></div>';
 }
 function render(){
   var app=document.getElementById("app");
